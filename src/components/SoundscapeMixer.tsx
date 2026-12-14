@@ -5,6 +5,7 @@ import { SoundscapeLevels } from '../types';
 interface SoundscapeMixerProps {
   levels: SoundscapeLevels;
   muted: boolean;
+  isTimerRunning: boolean;
   onChange: (next: SoundscapeLevels) => void;
   onToggleMute: () => void;
 }
@@ -44,22 +45,31 @@ const CHANNELS: Array<{
 export const SoundscapeMixer: React.FC<SoundscapeMixerProps> = ({
   levels,
   muted,
+  isTimerRunning,
   onChange,
   onToggleMute,
 }) => {
   const anyActive = Object.values(levels).some((v) => v > 0.01);
+  const isPlayingNow = anyActive && !muted && isTimerRunning;
 
   return (
     <section className="rounded-3xl p-5 bg-linen-100/80 dark:bg-moss-900/65 border border-moss-900/10 dark:border-moss-300/15 backdrop-blur-sm">
-      <div className="flex items-center justify-between gap-2 mb-3.5">
-        <span className="text-xs font-semibold uppercase tracking-wider text-moss-600 dark:text-moss-300 flex items-center gap-1.5">
-          {muted || !anyActive ? (
-            <VolumeX className="w-3.5 h-3.5 text-moss-500" />
-          ) : (
-            <Volume2 className="w-3.5 h-3.5 text-amberwarm-400" />
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-moss-600 dark:text-moss-300 flex items-center gap-1.5">
+            {!isPlayingNow ? (
+              <VolumeX className="w-3.5 h-3.5 text-moss-500" />
+            ) : (
+              <Volume2 className="w-3.5 h-3.5 text-amberwarm-400" />
+            )}
+            Offline Soundscapes
+          </span>
+          {anyActive && !muted && !isTimerRunning && (
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-moss-500/15 text-moss-700 dark:text-moss-300">
+              Plays while timer runs
+            </span>
           )}
-          Offline Soundscapes
-        </span>
+        </div>
 
         <div className="flex items-center gap-1.5">
           <button
@@ -114,7 +124,7 @@ export const SoundscapeMixer: React.FC<SoundscapeMixerProps> = ({
                 <div className="flex items-center gap-2">
                   <Icon
                     className={`w-4 h-4 ${
-                      val > 0.01 && !muted
+                      val > 0.01 && isPlayingNow
                         ? 'text-amberwarm-500 dark:text-amberwarm-400'
                         : 'text-moss-500'
                     }`}

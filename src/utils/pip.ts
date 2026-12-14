@@ -28,6 +28,7 @@ export function isPipSupported(): boolean {
 export class FloatingPipController {
   private pipWin: Window | null = null;
   private onToggleRun: (() => void) | null = null;
+  private onReturnToMain: (() => void) | null = null;
 
   public isOpen(): boolean {
     return Boolean(this.pipWin && !this.pipWin.closed);
@@ -36,7 +37,8 @@ export class FloatingPipController {
   public async open(
     snapshot: PipStateSnapshot,
     onToggleRun: () => void,
-    onClosed: () => void
+    onClosed: () => void,
+    onReturnToMain?: () => void
   ): Promise<boolean> {
     const api = getDocPip();
     if (!api) return false;
@@ -47,9 +49,10 @@ export class FloatingPipController {
     }
 
     this.onToggleRun = onToggleRun;
+    this.onReturnToMain = onReturnToMain ?? null;
 
     try {
-      const win = await api.requestWindow({ width: 290, height: 152 });
+      const win = await api.requestWindow({ width: 296, height: 158 });
       this.pipWin = win;
 
       win.document.title = 'SproutFlow Mini';
@@ -64,14 +67,18 @@ export class FloatingPipController {
       win.document.body.style.height = '100vh';
       win.document.body.style.boxSizing = 'border-box';
       win.document.body.style.padding = '14px 16px';
+      win.document.body.style.cursor = 'pointer';
+      win.document.body.style.userSelect = 'none';
+      win.document.body.title = 'Click anywhere to return to SproutFlow';
 
       win.document.body.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <span id="sf-phase" style="font-size:11px;text-transform:uppercase;letter-spacing:0.08em;color:#9cbda7;font-weight:600;"></span>
           <button id="sf-toggle" style="border:1px solid rgba(232,176,92,0.45);background:rgba(232,176,92,0.18);color:#f5cb86;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:600;cursor:pointer;"></button>
         </div>
-        <div style="display:flex;align-items:baseline;justify-content:space-between;margin:4px 0;">
+        <div style="display:flex;align-items:baseline;justify-content:space-between;margin:2px 0;">
           <div id="sf-time" style="font-family:ui-monospace,SFMono-Regular,monospace;font-size:38px;font-weight:700;letter-spacing:-0.02em;line-height:1;"></div>
+          <span style="font-size:10px;color:#729e81;opacity:0.85;">Click to expand ↗</span>
         </div>
         <div>
           <div id="sf-task" style="font-size:12px;color:#c5d9cb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:8px;"></div>
@@ -82,8 +89,20 @@ export class FloatingPipController {
       `;
 
       const btn = win.document.getElementById('sf-toggle');
-      btn?.addEventListener('click', () => {
+      btn?.addEventListener('click', (e) => {
+        e.stopPropagation();
         this.onToggleRun?.();
+      });
+
+      // Clicking anywhere else in the PiP window returns to the main app & closes PiP
+      win.document.body.addEventListener('click', () => {
+        try {
+          window.focus();
+        } catch {
+          // Ignore focus restrictions
+        }
+        this.onReturnToMain?.();
+        this.close();
       });
 
       win.addEventListener('pagehide', () => {
@@ -92,6 +111,13 @@ export class FloatingPipController {
       });
 
       this.update(snapshot);
+      // Shift focus to the mini-timer so the main window tucks away
+      try {
+        window.blur();
+        win.focus();
+      } catch {
+        // Ignore browser focus restrictions
+      }
       return true;
     } catch {
       return false;

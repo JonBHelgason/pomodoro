@@ -132,11 +132,11 @@ export function App() {
   useEffect(() => saveActiveFocus(activeFocus), [activeFocus]);
   useEffect(() => saveParkingLot(parkingLot), [parkingLot]);
 
-  // Audio soundscape sync
+  // Audio soundscape sync: plays only while the timer is actively running
   useEffect(() => {
-    audioEngine.setMuted(audioMuted);
+    audioEngine.setMuted(audioMuted || !isRunning);
     audioEngine.updateLevels(settings.soundscapes);
-  }, [settings.soundscapes, audioMuted]);
+  }, [settings.soundscapes, audioMuted, isRunning]);
 
   const harvestPlant = useCallback(
     (focusedSecs: number, usedMode: TimerMode, earlyStop: boolean) => {
@@ -456,9 +456,70 @@ export function App() {
         progress: ringProgress,
       },
       toggleRun,
+      () => setPipOpen(false),
       () => setPipOpen(false)
     );
     setPipOpen(ok);
+  };
+
+  const handleReturnFocusToBrainDump = () => {
+    const trimmed = activeFocus.title.trim();
+    if (trimmed) {
+      setParkingLot((prev) => [
+        {
+          id: makeId(),
+          text: trimmed,
+          createdAt: new Date().toISOString(),
+          done: false,
+        },
+        ...prev,
+      ]);
+      showToast('Moved back to Brain Dump — pick it up whenever you are ready.');
+    }
+    setActiveFocus({ title: '', steps: [] });
+  };
+
+  const handleCompleteActiveFocus = () => {
+    const trimmed = activeFocus.title.trim();
+    if (trimmed) {
+      setParkingLot((prev) => [
+        {
+          id: makeId(),
+          text: trimmed,
+          createdAt: new Date().toISOString(),
+          done: true,
+        },
+        ...prev,
+      ]);
+    }
+    setActiveFocus({ title: '', steps: [] });
+    audioEngine.playIgnitionChime(settings.chimesEnabled);
+    showToast('Nice win! Finished and saved in Brain Dump Archive.');
+  };
+
+  const handlePromoteToFocus = (text: string, id: string) => {
+    const prevTitle = activeFocus.title.trim();
+    setParkingLot((prev) => {
+      const withoutPromoted = prev.filter((item) => item.id !== id);
+      if (prevTitle && prevTitle !== text) {
+        return [
+          {
+            id: makeId(),
+            text: prevTitle,
+            createdAt: new Date().toISOString(),
+            done: false,
+          },
+          ...withoutPromoted,
+        ];
+      }
+      return withoutPromoted;
+    });
+    setActiveFocus({ title: text, steps: [] });
+    showToast(
+      prevTitle && prevTitle !== text
+        ? 'Swapped! Previous focus parked safely back in Brain Dump.'
+        : 'Moved parked thought into your Active Focus.'
+    );
   };
 
   // Backup Export / Import
@@ -607,7 +668,32 @@ export function App() {
 
       {/* Main Content */}
       <main className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 pt-3 pb-14">
-        {tab === 'greenhouse' ? (
+        {pipOpen ? (
+          <div className="max-w-md mx-auto mt-10 rounded-3xl p-8 text-center bg-linen-100/85 dark:bg-moss-900/70 border border-moss-900/10 dark:border-moss-300/15 shadow-lg space-y-4 animate-popIn">
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-amberwarm-400/20 text-amber-800 dark:text-amberwarm-300">
+              <PictureInPicture2 className="w-6 h-6" />
+            </div>
+            <div>
+              <h2 className="font-serif text-xl font-semibold">
+                Minimized to Floating Mini-Timer
+              </h2>
+              <p className="mt-1 text-xs sm:text-sm text-moss-600 dark:text-moss-300">
+                Click anywhere on the floating mini-timer (or below) to snap back
+                into your full greenhouse.
+              </p>
+            </div>
+            <div className="font-mono text-2xl font-semibold text-moss-950 dark:text-linen-50">
+              {displayTime}
+            </div>
+            <button
+              type="button"
+              onClick={togglePip}
+              className="px-5 py-2.5 rounded-2xl bg-amberwarm-400 hover:bg-amberwarm-300 text-moss-950 font-semibold text-xs transition"
+            >
+              Return to Full Greenhouse
+            </button>
+          </div>
+        ) : tab === 'greenhouse' ? (
           <GreenhouseShelf
             plants={plants}
             onDeletePlant={(id) =>
@@ -851,26 +937,21 @@ export function App() {
               <FocusCard
                 focus={activeFocus}
                 onChange={setActiveFocus}
-                onCelebrateComplete={() => {
-                  audioEngine.playIgnitionChime(settings.chimesEnabled);
-                  showToast('Nice win! Active focus cleared.');
-                }}
+                onReturnToBrainDump={handleReturnFocusToBrainDump}
+                onCelebrateComplete={handleCompleteActiveFocus}
               />
 
               <BrainDumpBox
                 items={parkingLot}
                 onChange={setParkingLot}
                 isBreak={phase === 'break'}
-                onPromoteToFocus={(text, id) => {
-                  setActiveFocus({ title: text, steps: [] });
-                  setParkingLot((prev) => prev.filter((item) => item.id !== id));
-                  showToast('Moved parked thought into your Active Focus.');
-                }}
+                onPromoteToFocus={handlePromoteToFocus}
               />
 
               <SoundscapeMixer
                 levels={settings.soundscapes}
                 muted={audioMuted}
+                isTimerRunning={isRunning}
                 onChange={(next) =>
                   setSettings((prev) => ({ ...prev, soundscapes: next }))
                 }
